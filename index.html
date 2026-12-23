@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Justice_law_uz — Huquq testlari</title>
+<style>
+:root{--bg:#071426;--panel:#10233d;--gold:#e7bd67;--text:#f5f3ed;--muted:#aebbd0;--line:#29405d}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#06101f,#102746);color:var(--text);font:16px/1.5 system-ui,Arial}
+header{padding:22px max(5vw,20px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+.logo{font-weight:800;color:var(--gold);font-size:1.35rem}.wrap{max-width:980px;margin:30px auto;padding:0 18px}
+.panel{background:rgba(16,35,61,.96);border:1px solid var(--line);border-radius:18px;padding:22px;margin:16px 0;box-shadow:0 12px 35px #0003}
+h1,h2{line-height:1.2}h1{font-size:clamp(1.8rem,4vw,3rem)}h2{color:var(--gold)}
+p,.muted{color:var(--muted)}button,input{font:inherit;border-radius:10px;padding:11px 14px}
+button{border:0;background:var(--gold);color:#1b1b1b;font-weight:750;cursor:pointer;margin:5px 5px 5px 0}
+button.secondary{background:#243c5b;color:white;border:1px solid #456080}
+button:disabled{opacity:.5;cursor:not-allowed}input{background:#071426;color:white;border:1px solid #456080;width:100%;margin:5px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.hidden{display:none!important}.question{padding:15px;border:1px solid var(--line);border-radius:12px;margin:12px 0}
+.option{display:block;margin:8px 0;padding:10px;border:1px solid #36516f;border-radius:9px;cursor:pointer}
+.option input{width:auto;margin:0 8px 0 0}.topline{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--gold)}
+.small{font-size:.9rem}.danger{color:#ffb4a8}.success{color:#a8e6bd}
+footer{text-align:center;color:var(--muted);padding:30px}
+</style>
+</head>
+<body>
+<header><div class="logo">⚖ Justice_law_uz</div><div id="account" class="small">Tizimga kirmagansiz</div></header>
+<main class="wrap">
+<section class="panel">
+<h1>Huquqiy bilimlaringizni sinab ko‘ring</h1>
+<p>O‘zbekiston qonunchiligi va huquq fanlari bo‘yicha testlar. Natijalar va reyting umumiy bazada saqlanadi.</p>
+<div id="status" class="small muted">Supabase sozlamalarini kiriting va sahifani yangilang.</div>
+</section>
+
+<section class="panel" id="authPanel">
+<h2>Hisobga kirish / ro‘yxatdan o‘tish</h2>
+<div class="grid">
+<div><label>Email</label><input id="email" type="email" placeholder="email@example.com"></div>
+<div><label>Parol</label><input id="password" type="password" placeholder="Kamida 6 belgi"></div>
+</div>
+<button id="signup">Ro‘yxatdan o‘tish</button><button id="login" class="secondary">Kirish</button><button id="logout" class="secondary hidden">Chiqish</button>
+<p id="authMsg" class="small"></p>
+</section>
+
+<section class="panel">
+<div class="topline"><h2>Testlar</h2><span id="timer"></span></div>
+<p id="testInfo">Testni boshlash uchun tugmani bosing. Har bir test 10 savoldan iborat.</p>
+<button id="start">Testni boshlash</button><button id="submit" class="hidden">Javoblarni yakunlash</button>
+<div id="questions"></div><div id="result"></div>
+</section>
+
+<section class="panel">
+<h2>Reyting</h2><button id="refreshRank" class="secondary">Yangilash</button><ol id="ranking"><li class="muted">Reyting yuklanmagan.</li></ol>
+</section>
+
+<section class="panel hidden" id="adminPanel">
+<h2>Administrator bo‘limi</h2>
+<p>Yangi test savoli qo‘shish</p>
+<label>Savol</label><input id="newQuestion" placeholder="Savol matni">
+<div class="grid"><input id="a0" placeholder="A javob"><input id="a1" placeholder="B javob"><input id="a2" placeholder="C javob"><input id="a3" placeholder="D javob"></div>
+<label>To‘g‘ri javob (0=A, 1=B, 2=C, 3=D)</label><input id="correct" type="number" min="0" max="3" value="0">
+<button id="addQuestion">Savolni saqlash</button><p id="adminMsg" class="small"></p>
+<p class="muted small">Admin huquqi Supabase SQL orqali alohida beriladi. Foydalanuvchi interfeysini yashirishning o‘zi xavfsizlik chorasi emas; ma’lumotlar bazasi RLS siyosatlari bilan himoyalangan.</p>
+</section>
+</main>
+<footer>Justice_law_uz · Huquqiy bilim va mas’uliyat</footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const client=(window.SUPABASE_URL&&window.SUPABASE_ANON_KEY&&!window.SUPABASE_URL.includes("YOUR_"))
+ ? supabase.createClient(window.SUPABASE_URL,window.SUPABASE_ANON_KEY):null;
+let user=null, isAdmin=false, active=[], answers={}, remaining=600, clock=null;
+const demo=[
+{question:"O‘zbekiston Respublikasi Konstitutsiyasi qachon yangi tahrirda referendum orqali qabul qilingan?",options:["2023-yil 30-aprel","2022-yil 8-dekabr","2024-yil 1-yanvar","2021-yil 1-sentabr"],correct_index:0},
+{question:"O‘zbekiston Respublikasida davlat hokimiyatining birdan-bir manbai kim?",options:["Vazirlar Mahkamasi","Xalq","Sudlar","Siyosiy partiyalar"],correct_index:1},
+{question:"Qonun chiqaruvchi oliy davlat vakillik organi qaysi?",options:["Oliy Majlis","Vazirlar Mahkamasi","Oliy sud","Bosh prokuratura"],correct_index:0},
+{question:"O‘zbekiston Respublikasining davlat tili qaysi?",options:["Rus tili","Qoraqalpoq tili","O‘zbek tili","Ingliz tili"],correct_index:2},
+{question:"Fuqarolarning qonun oldida tengligi nimani anglatadi?",options:["Faqat ayrimlarga qonun tatbiq etiladi","Hamma qonun oldida teng","Faqat mansabdorlar javobgar","Qonun faqat sudga tegishli"],correct_index:1},
+{question:"O‘zbekiston Respublikasida odil sudlovni kim amalga oshiradi?",options:["Prokuratura","Ichki ishlar organlari","Sud","Mahalla"],correct_index:2},
+{question:"Konstitutsiya qanday huquqiy kuchga ega?",options:["Tavsiyaviy","Oliy yuridik kuchga ega","Faqat mahalliy","Vaqtinchalik"],correct_index:1},
+{question:"Voyaga yetmagan shaxs deb odatda kimga aytiladi?",options:["16 yoshga to‘lmagan","18 yoshga to‘lmagan","21 yoshga to‘lmagan","14 yoshga to‘lmagan"],correct_index:1},
+{question:"O‘zbekiston Respublikasida davlat hokimiyati nechta tarmoqqa bo‘linadi?",options:["Ikki","Uch","To‘rt","Besh"],correct_index:1},
+{question:"Fuqarolarning asosiy konstitutsiyaviy burchlaridan biri qaysi?",options:["Qonunlarga rioya qilish","Faqat saylovda qatnashish","Har kuni sudga borish","Soliq to‘lamaslik"],correct_index:0}
+];
+function msg(t,cls=""){ $("status").textContent=t;$("status").className="small "+cls;}
+function authMsg(t,cls=""){ $("authMsg").textContent=t;$("authMsg").className="small "+cls;}
+async function getProfile(){isAdmin=false;if(!client||!user)return;const {data}=await client.from("profiles").select("role,display_name").eq("id",user.id).maybeSingle();isAdmin=data?.role==="admin";$("adminPanel").classList.toggle("hidden",!isAdmin);$("account").textContent=data?.display_name||user.email;}
+async function refreshSession(){if(!client){msg("Avval config.js faylida Supabase URL va anon key sozlanishi kerak.","danger");return;}const {data}=await client.auth.getSession();user=data.session?.user||null;$("logout").classList.toggle("hidden",!user);$("signup").classList.toggle("hidden",!!user);$("login").classList.toggle("hidden",!!user);$("account").textContent=user?user.email:"Tizimga kirmagansiz";if(user)await getProfile();msg(user?"Tizimga muvaffaqiyatli ulandingiz.":"Supabase ulandi. Test ishlatish uchun hisobga kiring.", "success");}
+$("signup").onclick=async()=>{if(!client)return;const {error}=await client.auth.signUp({email:$("email").value,password:$("password").value});authMsg(error?.message||"Ro‘yxatdan o‘tish so‘rovi yuborildi. Email tasdiqlash talab qilinishi mumkin.",error?"danger":"success");};
+$("login").onclick=async()=>{if(!client)return;const {error}=await client.auth.signInWithPassword({email:$("email").value,password:$("password").value});authMsg(error?.message||"Kirdingiz.","success");if(!error)await refreshSession();};
+$("logout").onclick=async()=>{await client.auth.signOut();user=null;await refreshSession();};
+async function loadQuestions(){if(!client)return demo;const {data,error}=await client.from("questions").select("id,question,options,correct_index").eq("is_active",true).limit(100);if(error||!data?.length)return demo;return data;}
+$("start").onclick=async()=>{if(!user){$("result").textContent="Test topshirish uchun avval hisobga kiring.";return;}active=await loadQuestions();active=active.sort(()=>Math.random()-.5).slice(0,10);answers={};remaining=600;$("questions").innerHTML="";$("result").textContent="";$("start").classList.add("hidden");$("submit").classList.remove("hidden");active.forEach((q,i)=>{const d=document.createElement("div");d.className="question";const h=document.createElement("strong");h.textContent=(i+1)+". "+q.question;d.append(h);q.options.forEach((opt,j)=>{const lab=document.createElement("label");lab.className="option";const inp=document.createElement("input");inp.type="radio";inp.name="q"+i;inp.value=j;inp.onchange=()=>answers[i]=j;lab.append(inp,document.createTextNode(opt));d.append(lab);});$("questions").append(d);});clock=setInterval(()=>{remaining--;$("timer").textContent="Qolgan vaqt: "+Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");if(remaining<=0)finish();},1000);};
+async function finish(){if(!active.length)return;clearInterval(clock);$("submit").classList.add("hidden");let score=0;active.forEach((q,i)=>{if(Number(answers[i])===Number(q.correct_index))score++;});const percent=Math.round(score/active.length*100);$("result").innerHTML=`<h3>Natija: ${score}/${active.length} (${percent}%)</h3><p>${percent>=80?"Ajoyib natija!":percent>=50?"Yaxshi, yana mashq qiling.":"Mavzularni takrorlab, qayta urinib ko‘ring."}</p>`;$("questions").innerHTML="";$("start").classList.remove("hidden");$("timer").textContent="";if(client&&user){const {error}=await client.from("attempts").insert({user_id:user.id,score,total:active.length});if(error)$("result").innerHTML+=`<p class="danger">Natijani saqlashda xatolik: ${error.message}</p>`;}active=[];await rankings();}
+$("submit").onclick=finish;
+async function rankings(){if(!client){$("ranking").innerHTML="<li>Reyting uchun Supabase sozlang.</li>";return;}const {data,error}=await client.from("leaderboard").select("display_name,score,total,created_at").limit(10);if(error){$("ranking").innerHTML="<li>Reytingni yuklab bo‘lmadi.</li>";return;}$("ranking").innerHTML="";(data||[]).forEach(r=>{const li=document.createElement("li");li.textContent=`${r.display_name||"Foydalanuvchi"} — ${r.score}/${r.total}`;$("ranking").append(li);});if(!data?.length)$("ranking").innerHTML="<li>Hozircha natijalar yo‘q.</li>";}
+$("refreshRank").onclick=rankings;
+$("addQuestion").onclick=async()=>{if(!client||!isAdmin)return;const options=[0,1,2,3].map(i=>$("a"+i).value.trim());const payload={question:$("newQuestion").value.trim(),options,correct_index:Number($("correct").value)};const {error}=await client.from("questions").insert(payload);$("adminMsg").textContent=error?.message||"Savol saqlandi.";};
+if(client){refreshSession();client.auth.onAuthStateChange(()=>setTimeout(refreshSession,0));rankings();}else msg("Loyiha tayyor. GitHub/Vercel’ga joylashdan oldin config.js va Supabase sozlanadi.","danger");
+</script>
+</body></html>
